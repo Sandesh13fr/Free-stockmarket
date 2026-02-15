@@ -203,6 +203,81 @@ def main():
 		"Prices, projections, and error metrics shown in INR using the latest USD/INR rate. The platform keeps everything in-memory and uses linear regression to maintain speed and transparency."
 	)
 
+	business_health_dashboard(defaults["ticker"], fx_rate)
+
+def business_health_dashboard(ticker: str, fx_rate: float):
+        st.markdown("---")
+        st.header("📊 5-Year Business Health Dashboard")
+
+        stock = yf.Ticker(ticker)
+        hist_5y = stock.history(period="5y")
+
+        if hist_5y.empty:
+                st.warning("Unable to load 5-year business data.")
+                return
+
+        # ---- KPI Calculations ----
+        first_price = hist_5y["Close"].iloc[0]
+        last_price = hist_5y["Close"].iloc[-1]
+        growth_5y = ((last_price - first_price) / first_price) * 100
+
+        one_year = stock.history(period="1y")
+        one_year_growth = ((one_year["Close"].iloc[-1] - one_year["Close"].iloc[0]) 
+                            / one_year["Close"].iloc[0]) * 100
+
+        financials = stock.financials
+
+        if not financials.empty and "Total Revenue" in financials.index:
+                revenue = financials.loc["Total Revenue"][0]
+                net_income = financials.loc["Net Income"][0]
+                profit_margin = (net_income / revenue) * 100
+        else:
+                revenue = 0
+                net_income = 0
+                profit_margin = 0
+
+        # ---- KPI Cards ----
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("5-Year Growth %", f"{growth_5y:.2f}%")
+        col2.metric("1-Year Growth %", f"{one_year_growth:.2f}%")
+        col3.metric("Latest Revenue (USD)", f"${revenue:,.0f}")
+        col4.metric("Profit Margin %", f"{profit_margin:.2f}%")
+
+        # ---- 5-Year Price Chart ----
+        st.subheader("📈 5-Year Stock Trend")
+
+        fig, ax = plt.subplots(figsize=(10, 4))
+        ax.plot(hist_5y.index, hist_5y["Close"] * fx_rate)
+        ax.set_title("Stock Price (INR) - Last 5 Years")
+        ax.set_ylabel("Price (INR)")
+        ax.grid(alpha=0.3)
+        st.pyplot(fig, use_container_width=True)
+
+        # ---- Revenue & Net Income ----
+        if not financials.empty:
+                st.subheader("💰 Revenue vs Net Income")
+
+                revenue_series = financials.loc["Total Revenue"]
+                income_series = financials.loc["Net Income"]
+
+                finance_df = pd.DataFrame({
+                        "Revenue": revenue_series,
+                        "Net Income": income_series
+                })
+
+                st.bar_chart(finance_df.T)
+
+        # ---- Business Health Indicator ----
+        st.subheader("🏥 Business Health Status")
+
+        if profit_margin > 20 and one_year_growth > 10:
+                st.success("🟢 Business is Strong & Growing")
+        elif profit_margin > 10:
+                st.warning("🟡 Business is Stable")
+        else:
+                st.error("🔴 Business Growth is Weak")
+
+
 
 if __name__ == "__main__":
 	main()
